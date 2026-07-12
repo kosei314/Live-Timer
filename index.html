@@ -66,11 +66,13 @@
         <button id="fullscreen-btn" class="w-full py-4 rounded-xl border border-gray-700 bg-transparent flex justify-between items-center px-6 active:bg-gray-900/50 transition-colors">
             <span class="text-sm tracking-widest">全画面表示 (ON/OFF)</span>
             <div class="flex items-center gap-2">
+                <!-- 全画面開始アイコン -->
                 <svg id="fullscreen-icon-enter" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
                 </svg>
+                <!-- 全画面終了（折りたたみ）アイコン -->
                 <svg id="fullscreen-icon-exit" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-500 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 14h6m0 0v6m0-6l-7 7m17-11h-6m0 0V4m0 6l7-7m-7 17l7-7m-7 7v-6h6m-17-7l7 7m-7-7v6h-6" />
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
                 </svg>
             </div>
         </button>
@@ -154,14 +156,13 @@
             resetBtn.classList.remove('hidden');
         });
 
+        // 警告ダイアログを削除し、すぐにリセットするように変更
         resetBtn.addEventListener('click', () => {
-            if(confirm('タイマーをリセットしてよろしいですか？')) {
-                setStartTime = null;
-                elapsedDisplay.textContent = '0';
-                elapsedUnit.textContent = 'min';
-                startBtn.classList.remove('hidden');
-                resetBtn.classList.add('hidden');
-            }
+            setStartTime = null;
+            elapsedDisplay.textContent = '0';
+            elapsedUnit.textContent = 'min';
+            startBtn.classList.remove('hidden');
+            resetBtn.classList.add('hidden');
         });
 
         // 全画面表示操作
@@ -169,7 +170,6 @@
             if (!document.fullscreenElement) {
                 try {
                     await document.documentElement.requestFullscreen();
-                    // 可能であれば横向きに画面をロックする（Android対応）
                     if (screen.orientation && screen.orientation.lock) {
                         await screen.orientation.lock('landscape');
                     }
