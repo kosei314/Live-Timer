@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <!-- スマホでの拡大縮小を防ぎ、アプリのように振る舞わせる設定 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Live Timer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 視認性の高い等幅フォントを読み込み */
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@300;400;700&display=swap');
+        
+        body {
+            /* 有機ELでピクセル発光を完全に止める純黒 */
+            background-color: #000000; 
+            font-family: 'Roboto Mono', monospace;
+            /* 暗いライブハウスでの眩しさを防ぐため、真っ白ではなく落ち着いたグレー */
+            color: #9ca3af; 
+            /* 誤タップによるズーム防止 */
+            touch-action: manipulation; 
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 数字の幅を等間隔にして、時間が変わったときのガタつきを防ぐ */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between h-screen w-full p-8 pb-12 select-none">
+
+    <!-- 現在時刻表示エリア -->
+    <div class="flex flex-col items-center mt-4">
+        <span class="text-gray-500 text-sm tracking-widest uppercase mb-1">Current Time</span>
+        <div id="clock" class="text-5xl font-light tabular-nums text-gray-400">--:--</div>
+    </div>
+
+    <!-- 経過時間表示エリア（メイン） -->
+    <div class="flex flex-col items-center justify-center flex-grow">
+        <span class="text-gray-500 text-sm tracking-widest uppercase mb-4">Elapsed Time</span>
+        <div class="flex items-baseline">
+            <span id="elapsed" class="text-8xl md:text-9xl font-bold tabular-nums text-gray-200">0</span>
+            <span class="text-2xl md:text-3xl ml-2 text-gray-500">min</span>
+        </div>
+    </div>
+
+    <!-- コントロールボタンエリア -->
+    <div class="w-full max-w-sm flex flex-col gap-6">
+        
+        <!-- タイマー操作 -->
+        <div class="flex justify-center gap-4">
+            <button id="start-btn" class="flex-1 py-4 rounded-xl border border-gray-700 bg-gray-900/30 text-gray-300 font-bold text-lg active:bg-gray-800 transition-colors">
+                セット開始
+            </button>
+            <button id="reset-btn" class="flex-1 py-4 rounded-xl border border-red-900/50 bg-red-900/10 text-red-500 font-bold text-lg hidden active:bg-red-900/30 transition-colors">
+                終了 / リセット
+            </button>
+        </div>
+
+        <!-- スリープ防止操作 -->
+        <button id="wakelock-btn" class="w-full py-4 rounded-xl border border-gray-700 bg-transparent flex justify-between items-center px-6 transition-colors">
+            <span class="text-sm tracking-widest">画面スリープ防止</span>
+            <div class="flex items-center gap-2">
+                <span id="wakelock-status" class="text-gray-500 font-bold">OFF</span>
+                <!-- 鍵アイコン -->
+                <svg id="wakelock-icon" xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+            </div>
+        </button>
+
+    </div>
+
+    <script>
+        // --- 状態管理変数 ---
+        let wakeLock = null;
+        let setStartTime = null;
+        let lastClockMinute = -1;
+        let lastElapsedMinutes = -1;
+
+        // --- DOM要素 ---
+        const clockDisplay = document.getElementById('clock');
+        const elapsedDisplay = document.getElementById('elapsed');
+        const startBtn = document.getElementById('start-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const wakeLockBtn = document.getElementById('wakelock-btn');
+        const wakeLockStatus = document.getElementById('wakelock-status');
+        const wakeLockIcon = document.getElementById('wakelock-icon');
+
+        // --- 時計・タイマー更新処理 ---
+        function updateTime() {
+            const now = new Date();
+            const currentMinute = now.getMinutes();
+            
+            // 現在時刻の更新（分が変わった時のみDOM操作を行い、無駄な電力消費を抑える）
+            if (lastClockMinute !== currentMinute) {
+                const h = now.getHours().toString().padStart(2, '0');
+                const m = currentMinute.toString().padStart(2, '0');
+                clockDisplay.textContent = `${h}:${m}`;
+                lastClockMinute = currentMinute;
+            }
+
+            // 経過時間の更新
+            if (setStartTime) {
+                const elapsedMs = Date.now() - setStartTime;
+                const elapsedMinutes = Math.floor(elapsedMs / 60000); // ミリ秒から分へ変換
+                
+                // 経過分が変わった時のみDOM操作
+                if (lastElapsedMinutes !== elapsedMinutes) {
+                    elapsedDisplay.textContent = elapsedMinutes;
+                    lastElapsedMinutes = elapsedMinutes;
+                }
+            }
+        }
+
+        // 1秒ごとにチェック（DOM操作を伴わないただのチェックなので負荷は極小）
+        setInterval(updateTime, 1000);
+        updateTime(); // 初期表示
+
+        // --- タイマーボタンのイベント ---
+        startBtn.addEventListener('click', () => {
+            setStartTime = Date.now();
+            lastElapsedMinutes = -1; // 強制更新のため
+            updateTime();
+            
+            // ボタンの切り替え
+            startBtn.classList.add('hidden');
+            resetBtn.classList.remove('hidden');
+        });
+
+        resetBtn.addEventListener('click', () => {
+            if(confirm('タイマーをリセットしてよろしいですか？')) {
+                setStartTime = null;
+                elapsedDisplay.textContent = '0';
+                
+                // ボタンの切り替え
+                startBtn.classList.remove('hidden');
+                resetBtn.classList.add('hidden');
+            }
+        });
+
+        // --- Wake Lock (スリープ防止) 処理 ---
+        async function requestWakeLock() {
+            try {
+                wakeLock = await navigator.wakeLock.request('screen');
+                updateWakeLockUI(true);
+
+                // OS側で強制的に解除された場合のハンドリング
+                wakeLock.addEventListener('release', () => {
+                    updateWakeLockUI(false);
+                });
+            } catch (err) {
+                console.error(`${err.name}, ${err.message}`);
+                alert('お使いのブラウザはスリープ防止機能に対応していません。');
+            }
+        }
+
+        function updateWakeLockUI(isActive) {
+            if (isActive) {
+                wakeLockStatus.textContent = 'ON';
+                wakeLockStatus.className = 'text-green-500 font-bold';
+                wakeLockIcon.className = 'h-5 w-5 text-green-500';
+                wakeLockBtn.classList.replace('border-gray-700', 'border-green-900/50');
+                wakeLockBtn.classList.add('bg-green-900/10');
+            } else {
+                wakeLockStatus.textContent = 'OFF';
+                wakeLockStatus.className = 'text-gray-500 font-bold';
+                wakeLockIcon.className = 'h-5 w-5 text-gray-500';
+                wakeLockBtn.classList.replace('border-green-900/50', 'border-gray-700');
+                wakeLockBtn.classList.remove('bg-green-900/10');
+                wakeLock = null;
+            }
+        }
+
+        wakeLockBtn.addEventListener('click', () => {
+            if (wakeLock) {
+                // 有効な場合は解除
+                wakeLock.release();
+            } else {
+                // 無効な場合はリクエスト
+                requestWakeLock();
+            }
+        });
+
+        // アプリがバックグラウンドに回って戻ってきた時、Wake Lockは解除される仕様。
+        // 設定がONのつもりなら、画面に戻ってきた時に再度ロックを取得する。
+        document.addEventListener('visibilitychange', () => {
+            if (wakeLock !== null && document.visibilityState === 'visible') {
+                requestWakeLock();
+            }
+        });
+    </script>
+</body>
+</html>
